@@ -41,3 +41,12 @@ example
 # generated native folders
 /ios
 /android
+
+# env files (only .env.example is committed)
+.env
+.env.*
+!.env.example
+
+# local dev
+.claude/launch.json
+*.log

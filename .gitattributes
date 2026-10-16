@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# real SEFAZ pages: keep them byte-for-byte
+tests/fixtures/** -text
+*.png binary
+*.gif binary
