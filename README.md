@@ -1,89 +1,84 @@
-# Preço Certo
+<h1 align="center">Preço Certo</h1>
 
-[![CI](https://github.com/giovaniohira/preco-certo/actions/workflows/ci.yml/badge.svg)](https://github.com/giovaniohira/preco-certo/actions/workflows/ci.yml)
+<p align="center">Scan the QR code on a Brazilian grocery receipt and see where your money goes.</p>
 
-App de celular (Expo + React Native + Supabase) que lê o **QR code da nota fiscal de supermercado (NFC-e)**, consulta a página pública da SEFAZ e transforma a nota em dados: itens, preços, mercado e data. Com isso mostra quanto você gasta por categoria, avisa quando um produto ficou mais caro e ranqueia os mercados do bairro pelos preços.
+<p align="center">
+<a href="https://github.com/giovaniohira/preco-certo/actions/workflows/ci.yml"><img src="https://github.com/giovaniohira/preco-certo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/giovaniohira/preco-certo" alt="License"></a>
+</p>
 
-<p align="center"><img src="docs/demo.gif" width="300" alt="demo"></p>
+<p align="center"><img src="docs/overview.png" width="100%" alt="Four screens: spending by month and category, a parsed receipt, a price alert and the store ranking"></p>
 
-## Por quê
+Every supermarket receipt in Brazil (NFC-e) has a QR code that opens a public tax office page with all the items and prices. Almost nobody opens it. This app reads that page and answers practical questions: how much you spent this month, whether coffee went up, and which store nearby is cheaper for what you buy.
 
-Toda nota de mercado no Brasil já traz um QR code que aponta para a consulta pública da SEFAZ, com todos os itens e preços. Só que essa informação fica presa em uma página HTML que ninguém abre. O Preço Certo lê essa página e responde perguntas práticas: quanto foi de mercado este mês, o café subiu quanto e qual mercado do bairro é mais barato para o que eu compro.
+The app is in Portuguese. It is built with Expo, React Native and, optionally, Supabase.
 
-## Funcionalidades
+## Features
 
-- **Leitura do QR da NFC-e** com a câmera (ou colando o link). A chave de acesso é validada (44 dígitos, dígito verificador mod 11), o estado sai da própria chave e o app só busca no host oficial da SEFAZ.
-- **Parsers de SP e PR** para a página de consulta (DANFE NFC-e). Os dois estados usam o mesmo layout nacional com diferenças de markup e de erro, então há um núcleo comum (`danfe.ts`) e um "dialeto" por estado. Extrai loja (CNPJ, endereço, bairro, cidade), itens (código, quantidade, unidade, valor unitário e total), descontos, formas de pagamento e data de emissão. Páginas de erro da SEFAZ ("Hash QR Code inválido") viram mensagens claras, e uma mudança de layout falha alto em vez de salvar lixo.
-- **Normalização de produtos:** `LEITE INT PIRAC 1L` vira *Leite integral Piracanjuba 1L*, chave `leite-integral|piracanjuba|1000ml`. O normalizador expande abreviações de PDV (`REFRIG`, `BEB LAC`, `CR LEITE`, `PAP HIG`…), reconhece marcas mesmo no meio do nome (`LEITE PARMALAT INTEG.1L`), extrai tamanho (`1,05kg`, `2 LT`, `1K`, `C30` em ovos) e classifica em 13 categorias. A mesma chave junta o mesmo produto escrito de jeitos diferentes por mercados diferentes.
-- **Gastos por categoria:** gráfico por mês (toque para escolher o mês) e barras por categoria. O desconto da nota é distribuído entre os itens para a soma bater com o que foi pago.
-- **Alerta de aumento:** compara o preço da última compra de cada produto com a mediana do que você pagou nos 6 meses anteriores (limite de 5%, 10% ou 20%).
-- **Ranking de mercados do bairro:** para cada produto vendido em pelo menos dois mercados, divide a mediana de cada mercado pela mais barata; o índice do mercado é a média dessas razões. Com Supabase, entram também os preços que outras pessoas escanearam no bairro, só como medianas agregadas.
-- **Histórico por produto:** todos os preços pagos, mínimo, máximo e onde estava mais barato.
-- **Offline primeiro:** tudo funciona só no aparelho. O Supabase é opcional.
+- **Receipt scanning** with the camera or a pasted link. The access key is validated, and the app only contacts the official tax office host for that state.
+- **Parsers for São Paulo and Paraná.** They read the store, items, discounts, payments and date. If the page layout changes, the parser fails with an error instead of saving bad data.
+- **Product names that make sense.** `LEITE INT PIRAC 1L` becomes *Leite integral Piracanjuba 1L*, so the same product matches across stores that write it differently. Items fall into 13 categories.
+- **Spending** by month and category, with discounts spread over the items so the total matches what you paid.
+- **Price alerts** when the latest price is 5%, 10% or 20% above the median of your previous six months.
+- **Store ranking** based on products sold in at least two stores.
+- **Offline first.** Everything works on the device. Supabase is optional.
 
-| Gastos | Nota | Alertas | Mercados |
-|---|---|---|---|
-| ![gastos](docs/gastos.png) | ![nota](docs/nota.png) | ![alertas](docs/alertas.png) | ![mercados](docs/mercados.png) |
+<p align="center"><img src="docs/demo.gif" width="260" alt="Short demo of the app"></p>
 
-## Arquitetura
-
-```
-câmera (expo-camera) ─► parseQr ─► fetch da SEFAZ-SP/PR (no aparelho) ─► parser SP/PR ─► Receipt
-                                                                              │
-                         AsyncStorage (offline) ◄──────────────────────────────┤
-                         Supabase (opcional): stores, receipts, receipt_items ◄┘
-                                                │
-             neighborhood_prices() ─► medianas por mercado+produto (≥ 2 pessoas) ─► ranking
-```
-
-| Pasta | O que tem |
-|---|---|
-| `src/lib/nfce/qr.ts` | Leitura do QR: chave de acesso, dígito verificador, UF, host oficial e URL de consulta |
-| `src/lib/nfce/danfe.ts` | Extração comum da página DANFE NFC-e (loja, itens, totais, pagamentos, emissão) |
-| `src/lib/nfce/sp.ts`, `pr.ts` | Dialetos de SP e PR: seletor dos itens e detecção de erro de cada portal |
-| `src/lib/normalize/` | Dicionário (abreviações, tipos de produto, marcas, categorias) e o normalizador |
-| `src/lib/analytics/` | Gastos por mês/categoria, alertas de aumento e ranking de mercados (funções puras) |
-| `src/lib/data/` | Persistência local, sincronização com Supabase e dados de exemplo |
-| `src/app/` | Telas (Expo Router): Gastos, Escanear, Alertas, Mercados, Nota e Produto |
-| `supabase/migrations/` | Schema com RLS e a função agregada `neighborhood_prices` |
-| `tests/fixtures/` | Páginas reais da SEFAZ-SP e SEFAZ-PR usadas nos testes |
-
-A consulta à SEFAZ é feita no próprio aparelho: as páginas não mandam cabeçalho CORS, então no navegador (Expo web) a leitura de notas não funciona; o resto do app funciona e foi de onde saíram as imagens acima.
-
-## Rodando
+## Run it
 
 ```bash
 npm install
-npx expo start          # abra no Expo Go (Android/iOS) pelo QR do terminal
+npx expo start    # scan the terminal QR code with Expo Go
 ```
 
-Sem configuração nenhuma o app guarda tudo no aparelho. No Gastos, "Ver com dados de exemplo" carrega seis meses de compras fictícias em quatro mercados inventados de um bairro, para ver os gráficos, o alerta e o ranking antes da primeira nota.
+No setup is needed. On the spending screen, "Ver com dados de exemplo" loads six months of made-up purchases, so you can try it before your first receipt.
 
-### Com Supabase (opcional)
+<details>
+<summary><b>Add Supabase (optional)</b></summary>
 
-1. Crie um projeto, ative **Anonymous sign-ins** (Authentication → Providers) e rode `supabase/migrations/20261016000000_init.sql` (ou `supabase db push`).
-2. `cp .env.example .env` e preencha `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_KEY` (chave publicável).
+1. Create a project, turn on **Anonymous sign-ins** and run `supabase/migrations/20261016000000_init.sql`, or `supabase db push`.
+2. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` (the publishable key).
 
-Cada pessoa só lê as próprias notas (RLS). Os preços dos outros só aparecem pela função `neighborhood_prices`, que devolve medianas por mercado e produto e exige pelo menos duas pessoas diferentes por par, para que ninguém consiga ler as compras de uma pessoa específica.
+With it, the ranking also uses prices scanned by other people in the neighborhood. Row-level security lets each person read only their own receipts. Other people's prices come only as medians, and only when at least two people reported the same product in the same store.
 
-## Testes
+</details>
+
+## Architecture
+
+```
+camera ─► parseQr ─► tax office page (fetched on the device) ─► SP/PR parser ─► Receipt
+                                                                                  │
+                       AsyncStorage (offline) ◄────────────────────────────────────┤
+                       Supabase (optional)    ◄────────────────────────────────────┘
+```
+
+| Folder | What is inside |
+|---|---|
+| `src/lib/nfce/` | QR parsing, the shared receipt parser and one small file per state |
+| `src/lib/normalize/` | Dictionary of abbreviations, brands and categories, and the normalizer |
+| `src/lib/analytics/` | Spending, alerts and store ranking, as pure functions |
+| `src/lib/data/` | Local storage, Supabase sync and sample data |
+| `src/app/` | Screens (Expo Router) |
+| `supabase/migrations/` | Schema, row-level security and the aggregate price function |
+
+The tax office pages don't send CORS headers, so scanning doesn't work in the browser version. The rest does.
+
+## Tests
 
 ```bash
-npm test             # 45 testes, sem rede
-npm run test:live    # opcional: consulta notas reais na SEFAZ-SP e SEFAZ-PR
+npm test             # no network
+npm run test:live    # optional: reads real receipts from the SP and PR sites
 npm run typecheck && npm run lint
 ```
 
-Os parsers são testados contra **8 páginas reais** salvas da SEFAZ-SP (4 notas de supermercado, incluindo uma de 71 itens com dois cartões, e a página de erro de hash inválido) e da SEFAZ-PR (3 notas e a página de QR inválido). Todas são de consumidor não identificado; o viewstate do ASP.NET e o nome do operador de caixa foram removidos. A normalização tem casos para abreviações, marcas no meio, tamanhos e a garantia de que **todos os 130+ itens reais das fixtures** caem em alguma categoria. Os analytics têm testes de gastos com desconto, alertas (limite, janela e itens repetidos na mesma nota) e ranking.
+The parsers are tested against 8 real pages saved from the two tax offices, including error pages and a 71-item receipt. The receipts have no identified buyer, and the cashier's name was removed.
 
-O CI roda tipos, lint, testes, o bundle Android com Hermes (o mesmo que o Expo Go carrega) e o `expo-doctor` a cada push.
+## Limits
 
-## Limitações e próximos passos
-
-- Por enquanto só SP e PR. Outros estados usam o mesmo layout nacional com variações; adicionar um é escrever um dialeto e salvar fixtures reais.
-- O dicionário de produtos cobre o que aparece nas notas reais testadas e nos itens mais comuns de mercado; o que ele não reconhece vai para "Outros" com um nome legível.
-- Publicação na Play Store, domínio e cobrança não fazem parte deste repositório.
+- Only São Paulo and Paraná work today. Other states use the same national layout with small differences, so adding one means writing a small parser and saving real pages to test it.
+- Products the dictionary doesn't know go to "Outros" with a readable name.
 
 ---
 
-Os dados vêm da consulta pública de NFC-e das Secretarias da Fazenda de SP e PR. Este projeto não tem vínculo com o governo.
+[MIT](LICENSE). Data comes from the public NFC-e pages of the SP and PR tax offices. This project is not affiliated with the government.
